@@ -16,16 +16,10 @@ if ! command -v cargo >/dev/null 2>&1; then
 fi
 echo "==> Using $(rustc --version)"
 
-echo "==> Building the release binary (takes a while)..."
-if [ ! -f /usr/lib/x86_64-linux-gnu/libxkbcommon.so ]; then
-    mkdir -p "$HOME/.local/lib"
-    ln -sf /usr/lib/x86_64-linux-gnu/libxkbcommon.so.0 "$HOME/.local/lib/libxkbcommon.so"
-fi
-LIBRARY_PATH="$HOME/.local/lib:${LIBRARY_PATH:-}" cargo build --release -p openghub-app
-mkdir -p bin
-cp target/release/openghub-app bin/openghub
-
-echo "==> Installing..."
+# `make install` depends on `make publish`, which handles the libxkbcommon
+# symlink on both Debian (`/usr/lib/x86_64-linux-gnu`) and Fedora
+# (`/usr/lib64`). Sudo is used for the udev rule.
+echo "==> Building and installing (takes a while; sudo is used for the udev rule)..."
 make install
 
 cat <<'EOF'
