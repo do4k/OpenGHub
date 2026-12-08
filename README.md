@@ -105,27 +105,43 @@ driver (any ICD, including software `lavapipe`), and `libxkbcommon`
 (Rune links `-lxkbcommon`):
 
 ```sh
-sudo apt install libxkbcommon-dev   # Debian/Ubuntu
+sudo apt install libxkbcommon-dev libvulkan-dev           # Debian/Ubuntu
+sudo dnf install libxkbcommon-devel vulkan-loader-devel   # Fedora/Nobara/RHEL
 cargo build                          # build the workspace
 cargo run -p openghub-app            # launch the UI
 cargo run -p openghub-poc -- --help  # console hardware probe
 ```
 
-If you can't install the `-dev` package, point the linker at the runtime
-library instead:
+If you can't install the `-dev` packages, point the linker at the runtime
+libraries instead (the paths differ on Fedora: `/usr/lib64`):
 
 ```sh
 mkdir -p ~/.local/lib
-ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon.so.0 ~/.local/lib/libxkbcommon.so
+ln -s /usr/lib64/libxkbcommon.so.0 ~/.local/lib/libxkbcommon.so          # Fedora
+ln -s /usr/lib64/libvulkan.so.1 ~/.local/lib/libvulkan.so                # Fedora
+# Debian/Ubuntu use /usr/lib/x86_64-linux-gnu/ instead.
 export LIBRARY_PATH="$HOME/.local/lib"
 ```
+
+`make publish` does this symlink setup for both layouts automatically.
 
 ### Prebuilt packages
 
 Every push builds packages for all three platforms in CI (see
 `.github/workflows/build.yml`), and tagging `vX.Y.Z` attaches them to a
-GitHub Release: a Debian `.deb` (+ tarball), a zipped Windows `.exe`, and a
-zipped unsigned macOS `.app`.
+GitHub Release: a Debian `.deb`, a Fedora/RHEL `.rpm`, a Linux tarball, a
+zipped Windows `.exe`, and a zipped unsigned macOS `.app`.
+
+Build the Linux packages yourself with [nfpm](https://nfpm.goreleaser.com/install/):
+
+```sh
+make rpm                 # dist/openghub-<version>-1.x86_64.rpm
+sudo dnf install ./dist/openghub-*.rpm
+make deb                 # dist/openghub_<version>_amd64.deb
+```
+
+Both targets run `make publish` first, so the package contains the release
+binary. Pass `VERSION=1.2.3` to override the default `0.1.0`.
 
 > **Platform support caveat.** Open G Hub is built and hardware-tested for
 > Linux, where device support is complete. It also builds on Windows and
@@ -147,7 +163,7 @@ crates/openghub-core/src/config/ JSON-backed last-known-state store
 crates/openghub-app/          Rune GUI: dashboard, device pages, section rail,
                                live webcam preview, hardware bridge
 crates/openghub-poc/          Console probe for hardware iteration
-packaging/                    nfpm .deb config, Debian postinstall, macOS plist
+packaging/                    nfpm .deb/.rpm config, shared postinstall, macOS plist
 install/                      udev rules and .desktop launcher entry
 .github/workflows/            CI: build + per-OS publishes (.deb, .exe, .app)
 ```

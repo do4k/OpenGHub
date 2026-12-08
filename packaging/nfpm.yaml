@@ -1,10 +1,14 @@
-# nfpm configuration for building the Open G Hub Debian package.
-# Used by CI: `VERSION=1.2.3 nfpm pkg -p deb -f packaging/nfpm.yaml -t dist/`.
-# nfpm expands ${VERSION} from the environment.
+# nfpm configuration for building the Open G Hub Debian and Fedora RPM
+# packages. Used by CI and by `make deb` / `make rpm`:
+#   VERSION=1.2.3 nfpm pkg -p deb -f packaging/nfpm.yaml -t dist/...
+#   VERSION=1.2.3 nfpm pkg -p rpm -f packaging/nfpm.yaml -t dist/...
+# nfpm expands ${VERSION} from the environment. Semver prereleases such as
+# 0.0.0-251208.1234 are mapped to RPM's ~ notation automatically.
 name: openghub
 arch: amd64
 platform: linux
 version: ${VERSION}
+release: "1"
 section: utils
 priority: optional
 maintainer: Dan Oak <coderdan@protonmail.com>
@@ -17,6 +21,24 @@ vendor: Open G Hub
 homepage: https://github.com/do4k/OpenGHub
 license: MIT
 
+# RPM runtime requirements. nfpm does not run RPM's ELF dependency
+# generator, so the libc/libgcc requirements are spelled out. Rune loads the
+# xkbcommon and Vulkan loader shared objects with dlopen rather than linking
+# them, so those packages must be declared explicitly too.
+overrides:
+  rpm:
+    depends:
+      - glibc
+      - libgcc
+      - libxkbcommon
+      - vulkan-loader
+
+rpm:
+  group: Applications/System
+  packager: Dan Oak <coderdan@protonmail.com>
+  summary: Control Logitech devices on Linux
+  compression: zstd
+
 contents:
   - src: ./bin/openghub
     dst: /usr/bin/openghub
@@ -27,6 +49,7 @@ contents:
   - src: ./install/99-openghub.rules
     dst: /usr/lib/udev/rules.d/99-openghub.rules
 
-# Reload udev so the HID access rule applies without a reboot.
+# Reload udev so the HID access rule applies without a reboot. The script is
+# shared by the .deb and .rpm postinstall steps.
 scripts:
-  postinstall: ./packaging/deb/postinstall.sh
+  postinstall: ./packaging/postinstall.sh

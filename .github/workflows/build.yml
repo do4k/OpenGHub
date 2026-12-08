@@ -55,7 +55,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Linux: the release binary (the same output `make publish` produces
-  # locally) plus a .deb (built with nfpm).
+  # locally) plus .deb and .rpm packages (built with nfpm).
   # ---------------------------------------------------------------------------
   build-linux:
     needs: [test, version]
@@ -78,11 +78,18 @@ jobs:
         run: |
           mkdir -p dist
           tar -czf "dist/openghub_${VERSION}_linux_amd64.tar.gz" -C bin openghub
+      - name: Install nfpm
+        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
       - name: Build .deb
         run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
           "$(go env GOPATH)/bin/nfpm" pkg -p deb -f packaging/nfpm.yaml \
             -t "dist/openghub_${VERSION}_amd64.deb"
+      - name: Build .rpm
+        run: |
+          # nfpm maps semver prereleases (0.0.0-YY.MM.dd.HHmm) to RPM's
+          # tilde notation, so VERSION can be used as-is.
+          "$(go env GOPATH)/bin/nfpm" pkg -p rpm -f packaging/nfpm.yaml \
+            -t "dist/openghub-${VERSION}-1.x86_64.rpm"
       - uses: actions/upload-artifact@v4
         with:
           name: openghub-linux

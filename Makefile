@@ -5,23 +5,60 @@ DESKTOP_DIR := $(PREFIX)/share/applications
 ICON_DIR    := $(PREFIX)/share/icons/hicolor/512x512/apps
 UDEV_RULE   := /etc/udev/rules.d/99-openghub.rules
 
-.PHONY: build publish test install uninstall run clean
+# Package metadata. Override on the command line or from the environment,
+# e.g. `make rpm VERSION=1.2.3`.
+VERSION     ?= 0.1.0
+DIST        := dist
+NFPM        ?= nfpm
+
+.PHONY: build publish test install uninstall run clean deb rpm packages check-nfpm
 
 build:
 	cargo build
 
 # The release binary the packaging uses.
 publish:
-	@if [ ! -f /usr/lib/x86_64-linux-gnu/libxkbcommon.so ]; then \
-		mkdir -p $(HOME)/.local/lib; \
-		ln -sf /usr/lib/x86_64-linux-gnu/libxkbcommon.so.0 $(HOME)/.local/lib/libxkbcommon.so; \
-	fi
+	@mkdir -p $(HOME)/.local/lib
+	@for lib in /usr/lib64/libxkbcommon.so.0 /usr/lib/x86_64-linux-gnu/libxkbcommon.so.0; do \
+		if [ -e "$$lib" ]; then \
+			ln -sf "$$lib" $(HOME)/.local/lib/libxkbcommon.so; \
+			break; \
+		fi; \
+	done
+	@for lib in /usr/lib64/libvulkan.so.1 /usr/lib/x86_64-linux-gnu/libvulkan.so.1; do \
+		if [ -e "$$lib" ]; then \
+			ln -sf "$$lib" $(HOME)/.local/lib/libvulkan.so; \
+			break; \
+		fi; \
+	done
 	LIBRARY_PATH="$(HOME)/.local/lib:$${LIBRARY_PATH}" cargo build --release -p openghub-app
 	mkdir -p bin
 	cp target/release/openghub-app bin/$(BINARY)
 
 test:
 	cargo test
+
+# Both package targets need nfpm:
+#   go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+check-nfpm:
+	@command -v $(NFPM) >/dev/null 2>&1 || { \
+		echo "nfpm not found; install it from https://nfpm.goreleaser.com/install/"; \
+		exit 1; \
+	}
+
+# Build a Debian package (and its prerequisites).
+deb: check-nfpm publish
+	@mkdir -p $(DIST)
+	VERSION="$(VERSION)" $(NFPM) pkg -p deb -f packaging/nfpm.yaml \
+		-t "$(DIST)/openghub_$(VERSION)_amd64.deb"
+
+# Build a Fedora/RHEL RPM.
+rpm: check-nfpm publish
+	@mkdir -p $(DIST)
+	VERSION="$(VERSION)" $(NFPM) pkg -p rpm -f packaging/nfpm.yaml \
+		-t "$(DIST)/openghub-$(VERSION)-1.x86_64.rpm"
+
+packages: deb rpm
 
 install: publish
 	mkdir -p $(BINDIR)
@@ -51,4 +88,4 @@ run: build
 	cargo run -p openghub-app
 
 clean:
-	rm -rf bin target
+	rm -rf bin dist target

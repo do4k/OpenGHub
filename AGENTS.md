@@ -23,8 +23,8 @@ implementations entirely.
   (`cargo run -p openghub-poc -- --only=/dev/video0 --preview [-yuyv]`,
   `--set-rgb=`, `--set-sidetone=`, `--set-eq=`).
 - `install/`, `packaging/`, `.github/` — udev rule + .desktop entry, nfpm
-  .deb config / macOS Info.plist / CI (Linux binary + .deb, Windows .exe,
-  macOS .app, tag releases).
+  .deb/.rpm config (shared postinstall) / macOS Info.plist / CI (Linux binary
+  + .deb + .rpm, Windows .exe, macOS .app, tag releases).
 
 ## Rust conventions
 
@@ -53,6 +53,9 @@ implementations entirely.
 - `make publish` builds a release binary to `bin/openghub`; `make install`
   / `./install.sh` installs binary + desktop entry + udev rule
   (`~/.local/bin`, plus sudo for `/etc/udev/rules.d`).
+- `make deb` / `make rpm` build packages with nfpm into `dist/` (pass
+  `VERSION=x.y.z`); `make packages` builds both. nfpm's RPM output maps a
+  semver prerelease to `~` notation, so branch-build versions work unchanged.
 - Rune links `-lxkbcommon`; on Debian/Ubuntu install `libxkbcommon-dev`
   (or symlink the runtime `.so.0` and add it to `LIBRARY_PATH`). A Vulkan
   driver is required to render.
