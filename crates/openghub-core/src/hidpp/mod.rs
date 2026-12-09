@@ -5,6 +5,7 @@
 //! the same wireless receiver.
 
 pub mod battery;
+pub mod firmware;
 pub mod name;
 pub mod root;
 

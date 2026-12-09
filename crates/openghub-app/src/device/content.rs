@@ -10,6 +10,8 @@ use crate::debounce::debounce;
 use crate::state::{Paint, State};
 use crate::widgets::{chip, dpi_track, labeled_slider, pill, radio, slider, toggle_row};
 use openghub_core::devices::camera;
+#[cfg(unix)]
+use openghub_core::hidpp::firmware::FirmwareInfo;
 
 /// G HUB-style large section heading.
 #[cfg(unix)]
@@ -395,7 +397,7 @@ pub(crate) fn mouse_content(
             c
         }
         1 => crate::device::assign::assignments_view(s, i, p, scale),
-        _ => {
+        2 if ui.rgb_supported => {
             let t = p.t;
             let (r, g, b) = (ui.rgb[0], ui.rgb[1], ui.rgb[2]);
             let [r, g, b] = effective_rgb(ui.effect, [r, g, b], clock);
@@ -468,7 +470,84 @@ pub(crate) fn mouse_content(
             );
             c
         }
+        _ => firmware_page(p, &ui.firmware),
     }
+}
+
+/// "Device Info" for HID++ devices: firmware entities read over 0x0003.
+#[cfg(unix)]
+fn firmware_page(p: Paint, firmware: &[FirmwareInfo]) -> El {
+    let t = p.t;
+    let mut c = col().key("device-info").gap(space::S2);
+    c = c.child(
+        text("Firmware")
+            .key("fw-title")
+            .font(heading())
+            .color(t.text),
+    );
+    c = c.child(
+        text("Read over HID++ feature 0x0003. Version readout only — Open G Hub never flashes the device.")
+            .key("fw-desc")
+            .font(type_::LABEL)
+            .color(t.text_secondary)
+            .wrap(),
+    );
+    if firmware.is_empty() {
+        c = c.child(
+            text("This device did not report firmware entities.")
+                .key("fw-empty")
+                .font(type_::LABEL)
+                .color(t.text_secondary),
+        );
+    } else {
+        let mut rows = col().key("firmware-rows").gap(space::S1).pt(space::S2);
+        for (i, fw) in firmware.iter().enumerate() {
+            rows = rows.child(
+                row()
+                    .key(format!("fw-{i}"))
+                    .gap(space::S3)
+                    .center_y()
+                    .child(
+                        text(fw.kind.label())
+                            .key("kind")
+                            .font(type_::LABEL)
+                            .color(t.text_secondary)
+                            .w(96.0),
+                    )
+                    .child(
+                        text(fw.summary())
+                            .key("version")
+                            .font(type_::BODY)
+                            .color(t.text),
+                    ),
+            );
+        }
+        c = c.child(rows);
+    }
+    c
+}
+
+/// Headset "Device Settings" page: real firmware readout plus the remaining
+/// (out-of-scope) G HUB surface.
+#[cfg(unix)]
+fn device_settings(p: Paint, firmware: &[FirmwareInfo]) -> El {
+    let t = p.t;
+    let mut c = col().key("settings").gap(space::S3);
+    c = c.child(
+        text("Device Settings")
+            .key("title")
+            .font(type_::SECTION)
+            .color(t.text),
+    );
+    c = c.child(firmware_page(p, firmware));
+    c = c.child(
+        text("Firmware updates, sleep timers and connection info are out of scope for a hardware-only port.")
+            .key("settings-note")
+            .font(type_::LABEL)
+            .color(t.text_secondary)
+            .wrap(),
+    );
+    c
 }
 
 /// Renders the mouse art with an animated LED glow dot over the logo.
@@ -748,12 +827,7 @@ pub(crate) fn headset_content(i: usize, ui: &HeadsetUi, section: usize, p: Paint
             "Blue VO!CE microphone effects and samples run inside G HUB's licensed DSP. Open G Hub can drive the mic gain sample rate once the audio stack lands; the G HUB spec surface is shown here for reference.",
             &["Sample Rate", "Mic Gain", "Blue VO!CE"],
         ),
-        _ => stub_content(
-            p,
-            "Device Settings",
-            "Firmware updates, sleep timers and connection info are out of scope for a hardware-only port. This page keeps G HUB's navigation visible.",
-            &["Firmware", "Sleep Timer", "Connection Info"],
-        ),
+        _ => device_settings(p, &ui.firmware),
     }
 }
 

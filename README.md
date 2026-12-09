@@ -27,6 +27,10 @@ driver to render).
 - **PRO X Wireless Gaming Headset** — battery, sidetone, a full per-band
   equalizer (band count/frequencies/dB range read from the device), and a
   hardware mic noise-reduction toggle on units whose firmware supports it.
+- **Firmware readout** — mouse and headset firmware entities (layer, name,
+  version, build) are read over HID++ `0x0003` and shown under Device Info /
+  Device Settings. Read-only: Open G Hub never flashes firmware.
+  `openghub-cli firmware` prints the same data from a shell.
 - **C920 / C920 HD Pro / C922 Pro Stream / C930e** webcams — zoom, pan/tilt,
   autofocus and manual focus, auto and manual exposure, image tuning, and a
   **live preview** streamed straight off the capture node at ~15 fps.
@@ -82,6 +86,7 @@ intentionally out of scope.
 | **Platform** | | | |
 | Keyboard / wheel drivers | ✅ | 🔜 | #30 |
 | CLI for scripting | n/a | 🔜 | #24 (Poc probes exist today) |
+| Firmware version readout | ✅ | ✅ | Read-only HID++ `0x0003`; no update flow (#18) |
 | Agent/system tray daemon | ✅ | 🔜 | #31 (design doc first) |
 | Accounts, cloud, forced updates | ✅ | ❌ | Local-first by design |
 

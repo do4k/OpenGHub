@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::error::Error;
 use crate::hid::{self, HidBackend};
-use crate::hidpp::{DEVICE_INDEX_DIRECT, HidppConn, battery, name, root};
+use crate::hidpp::{DEVICE_INDEX_DIRECT, HidppConn, battery, firmware, name, root};
 
 pub const VENDOR_ID: u16 = 0x046d;
 pub const PRODUCT_ID: u16 = 0x0aba;
@@ -48,11 +48,17 @@ pub struct ProxHeadset {
     eq_frequencies_hz: Vec<i32>,
     eq_min_db: i32,
     eq_max_db: i32,
+    firmware: Vec<firmware::FirmwareInfo>,
 }
 
 impl ProxHeadset {
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Firmware entities reported by DEVICE_FW_VERSION (0x0003), if any.
+    pub fn firmware(&self) -> &[firmware::FirmwareInfo] {
+        &self.firmware
     }
 
     /// Opens the headset's receiver node. Returns `None` when the device isn't
@@ -259,6 +265,11 @@ async fn probe(conn: HidppConn) -> Result<ProxHeadset, Error> {
         eq_feature_index = eq;
     }
 
+    // Firmware readout is best-effort: never block battery/EQ.
+    let firmware = firmware::read_firmware(&conn, DEVICE_INDEX_DIRECT)
+        .await
+        .unwrap_or_default();
+
     Ok(ProxHeadset {
         conn,
         battery_feature_index,
@@ -269,6 +280,7 @@ async fn probe(conn: HidppConn) -> Result<ProxHeadset, Error> {
         eq_frequencies_hz,
         eq_min_db,
         eq_max_db,
+        firmware,
     })
 }
 
