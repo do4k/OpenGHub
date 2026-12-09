@@ -14,6 +14,7 @@ Usage: openghub-cli [OPTIONS] <command> [args]
 Commands:
   devices                  list detected devices
   battery                  battery % for wireless devices (mouse, headset)
+  firmware                 read HID++ firmware versions (mouse, headset)
   dpi get                  read the mouse's current DPI
   dpi set <N>              set the mouse's DPI, then read it back
   report-rate get          read the mouse's polling rate (Hz)
@@ -63,6 +64,7 @@ async fn main() {
     match cmd.as_str() {
         "devices" => devices(&backend, &opt).await,
         "battery" => battery(&backend, &opt).await,
+        "firmware" => firmware(&backend, &opt).await,
         "dpi" => dpi(&backend, &opt, argv).await,
         "report-rate" => report_rate(&backend, &opt, argv).await,
         "rgb" => rgb(&backend, &opt, argv).await,
@@ -217,6 +219,57 @@ async fn battery(backend: &HidBackend, opt: &Opts) {
         }
         if rows.is_empty() {
             println!("no battery-reporting device found");
+        }
+    }
+}
+
+async fn firmware(backend: &HidBackend, opt: &Opts) {
+    let mut rows: Vec<(String, Vec<openghub_core::hidpp::firmware::FirmwareInfo>)> = Vec::new();
+    if let Some(m) = find_mouse(backend).await {
+        rows.push((m.name().to_string(), m.firmware().to_vec()));
+    }
+    if let Some(h) = find_headset(backend).await {
+        rows.push((h.name().to_string(), h.firmware().to_vec()));
+    }
+    if opt.json {
+        let items: Vec<String> = rows
+            .iter()
+            .map(|(name, fw)| {
+                let entries: Vec<String> = fw
+                    .iter()
+                    .map(|f| {
+                        let extras = match &f.extras {
+                            Some(e) => format!("\"{}\"", jstr(e)),
+                            None => "null".to_string(),
+                        };
+                        format!(
+                            "{{\"kind\":\"{}\",\"name\":\"{}\",\"version\":\"{}\",\"extras\":{extras}}}",
+                            f.kind.label().to_lowercase(),
+                            jstr(&f.name),
+                            jstr(&f.version)
+                        )
+                    })
+                    .collect();
+                format!(
+                    "{{\"device\":\"{}\",\"firmware\":[{}]}}",
+                    jstr(name),
+                    entries.join(",")
+                )
+            })
+            .collect();
+        println!("[{}]", items.join(","));
+    } else {
+        for (name, fw) in &rows {
+            println!("{name}:");
+            if fw.is_empty() {
+                println!("  no firmware information reported");
+            }
+            for f in fw {
+                println!("  {:<11} {}", f.kind.label(), f.summary());
+            }
+        }
+        if rows.is_empty() {
+            println!("no HID++ device found");
         }
     }
 }

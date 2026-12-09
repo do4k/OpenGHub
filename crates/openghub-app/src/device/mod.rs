@@ -3,6 +3,8 @@ use std::sync::Arc;
 use openghub_core::config::MacroRecord;
 use openghub_core::devices::{camera, headset, litra, mouse};
 use openghub_core::hid::HidBackend;
+#[cfg(unix)]
+use openghub_core::hidpp::firmware::FirmwareInfo;
 
 use crate::app::STORE;
 use crate::device::assign::{KEYS, MacroStep};
@@ -74,6 +76,7 @@ pub(crate) struct MouseUi {
     draft_key: &'static str,
     draft_delay: u32,
     draft_behavior: String,
+    firmware: Vec<FirmwareInfo>,
 }
 
 /// Which logo-LED effect is selected on the Lightsync page.
@@ -93,6 +96,7 @@ pub(crate) struct HeadsetUi {
     has_noise_reduction: bool,
     eq: Option<EqUi>,
     battery: Option<(i32, bool)>,
+    firmware: Vec<FirmwareInfo>,
 }
 
 #[cfg(unix)]
@@ -223,6 +227,9 @@ pub(crate) fn sections(card: &Card) -> Vec<(&'static str, &'static str)> {
             let mut s = vec![("SENSITIVITY", "⊕"), ("ASSIGNMENTS", "✥")];
             if ui.rgb_supported {
                 s.push(("LIGHTSYNC", "◉"));
+            }
+            if !ui.firmware.is_empty() {
+                s.push(("DEVICE INFO", "⚙"));
             }
             s
         }
@@ -420,6 +427,7 @@ pub(crate) async fn headset_card(
         has_noise_reduction: false,
         eq: None,
         battery: None,
+        firmware: h.firmware().to_vec(),
     };
     if let Ok(v) = h.get_sidetone().await {
         ui.sidetone = v;
@@ -515,6 +523,7 @@ pub(crate) async fn mouse_card(
     let battery = m.get_battery().await.ok();
     let cycle_supported = rgb_supported && m.has_cycle();
     let breathe_supported = rgb_supported && m.has_breathe();
+    let firmware = m.firmware().to_vec();
 
     Ok(Some(Card {
         name: m.name().to_string(),
@@ -558,6 +567,7 @@ pub(crate) async fn mouse_card(
                 draft_key: KEYS[0].0,
                 draft_delay: 50,
                 draft_behavior: "once".to_string(),
+                firmware,
             }),
         ),
     }))

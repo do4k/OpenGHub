@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::error::Error;
 use crate::hid::{self, HidBackend};
-use crate::hidpp::{DEVICE_INDEX_DIRECT, HidppConn, battery, name, root};
+use crate::hidpp::{DEVICE_INDEX_DIRECT, HidppConn, battery, firmware, name, root};
 
 pub const VENDOR_ID: u16 = 0x046d;
 
@@ -166,6 +166,8 @@ pub struct GProMouse {
     led_breathe_effect_index: u8,
 
     buttons_feature_index: u8,
+
+    firmware: Vec<firmware::FirmwareInfo>,
 }
 
 impl GProMouse {
@@ -179,6 +181,11 @@ impl GProMouse {
 
     pub fn product_id(&self) -> u16 {
         self.product_id
+    }
+
+    /// Firmware entities reported by DEVICE_FW_VERSION (0x0003), if any.
+    pub fn firmware(&self) -> &[firmware::FirmwareInfo] {
+        &self.firmware
     }
 
     pub fn is_mouse_product(product_id: u16) -> bool {
@@ -770,6 +777,11 @@ async fn build(
         name = self_name;
     }
 
+    // Firmware readout is best-effort: never block the rest of the driver.
+    let firmware = firmware::read_firmware(&conn, device_index)
+        .await
+        .unwrap_or_default();
+
     Ok(GProMouse {
         conn,
         device_index,
@@ -790,6 +802,7 @@ async fn build(
         led_cycle_effect_index: led_cycle_idx,
         led_breathe_effect_index: led_breathe_idx,
         buttons_feature_index: buttons_idx,
+        firmware,
     })
 }
 
