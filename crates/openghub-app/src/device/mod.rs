@@ -92,6 +92,10 @@ pub(crate) enum RgbEffect {
 #[cfg(unix)]
 pub(crate) struct HeadsetUi {
     sidetone: i32,
+    volume: i32,
+    has_volume: bool,
+    mic_gain: i32,
+    has_mic_gain: bool,
     noise_reduction: bool,
     has_noise_reduction: bool,
     eq: Option<EqUi>,
@@ -423,6 +427,10 @@ pub(crate) async fn headset_card(
 
     let mut ui = HeadsetUi {
         sidetone: saved.as_ref().map(|s| s.sidetone).unwrap_or(0),
+        volume: 100,
+        has_volume: h.has_volume(),
+        mic_gain: 100,
+        has_mic_gain: h.has_mic_gain(),
         noise_reduction: false,
         has_noise_reduction: false,
         eq: None,
@@ -431,6 +439,20 @@ pub(crate) async fn headset_card(
     };
     if let Ok(v) = h.get_sidetone().await {
         ui.sidetone = v;
+    }
+    if ui.has_volume {
+        ui.volume = h
+            .get_volume()
+            .ok()
+            .or_else(|| saved.as_ref().and_then(|s| s.volume))
+            .unwrap_or(100);
+    }
+    if ui.has_mic_gain {
+        ui.mic_gain = h
+            .get_mic_gain()
+            .ok()
+            .or_else(|| saved.as_ref().and_then(|s| s.mic_gain))
+            .unwrap_or(100);
     }
     ui.has_noise_reduction = h
         .get_noise_reduction()

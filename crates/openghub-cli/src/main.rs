@@ -22,6 +22,10 @@ Commands:
   rgb set <RRGGBB>         set the logo LED to a static color (no read-back)
   sidetone get             read the headset sidetone (%)
   sidetone set <N>         set sidetone 0..100, then read it back
+  volume get               read the headset output volume (%)
+  volume set <N>           set output volume 0..100, then read it back
+  mic-gain get             read the headset microphone gain (%)
+  mic-gain set <N>         set microphone gain 0..100, then read it back
   eq get                   read the headset equalizer levels (dB)
   eq set <csv>             set EQ levels, comma-separated dB, then read back
   lights on|off            power a Litra light on/off
@@ -69,6 +73,8 @@ async fn main() {
         "report-rate" => report_rate(&backend, &opt, argv).await,
         "rgb" => rgb(&backend, &opt, argv).await,
         "sidetone" => sidetone(&backend, &opt, argv).await,
+        "volume" => volume(&backend, &opt, argv).await,
+        "mic-gain" => mic_gain(&backend, &opt, argv).await,
         "eq" => eq(&backend, &opt, argv).await,
         "lights" => lights(&backend, &opt, argv).await,
         other => {
@@ -439,6 +445,94 @@ async fn sidetone(backend: &HidBackend, opt: &Opts, argv: &[String]) {
         }
     } else {
         usage_err("sidetone subcommand: get | set <0..100>".into())
+    }
+}
+
+async fn volume(backend: &HidBackend, opt: &Opts, argv: &[String]) {
+    let Some(h) = find_headset(backend).await else {
+        need_device("headset");
+    };
+    if argv.len() == 1 && argv[0] == "get" {
+        match h.get_volume() {
+            Ok(v) => {
+                if opt.json {
+                    println!("{{\"volume\":{v}}}");
+                } else {
+                    println!("volume: {v}/100");
+                }
+            }
+            Err(e) => fail(e.to_string()),
+        }
+    } else if argv.len() == 2 && argv[0] == "set" {
+        let n = &argv[1];
+        let Ok(v) = n.parse::<i32>() else {
+            usage_err(format!("invalid volume: {n}"));
+        };
+        if let Err(e) = h.set_volume(v) {
+            fail(e.to_string());
+        }
+        match h.get_volume() {
+            Ok(back) => {
+                if opt.json {
+                    println!("{{\"set\":{v},\"readback\":{back}}}");
+                } else {
+                    println!("volume set to {v} (read back {back})");
+                }
+            }
+            Err(_) => {
+                if opt.json {
+                    println!("{{\"set\":{v}}}");
+                } else {
+                    println!("volume written, read-back failed");
+                }
+            }
+        }
+    } else {
+        usage_err("volume subcommand: get | set <0..100>".into())
+    }
+}
+
+async fn mic_gain(backend: &HidBackend, opt: &Opts, argv: &[String]) {
+    let Some(h) = find_headset(backend).await else {
+        need_device("headset");
+    };
+    if argv.len() == 1 && argv[0] == "get" {
+        match h.get_mic_gain() {
+            Ok(v) => {
+                if opt.json {
+                    println!("{{\"mic_gain\":{v}}}");
+                } else {
+                    println!("mic gain: {v}/100");
+                }
+            }
+            Err(e) => fail(e.to_string()),
+        }
+    } else if argv.len() == 2 && argv[0] == "set" {
+        let n = &argv[1];
+        let Ok(v) = n.parse::<i32>() else {
+            usage_err(format!("invalid mic gain: {n}"));
+        };
+        if let Err(e) = h.set_mic_gain(v) {
+            fail(e.to_string());
+        }
+        match h.get_mic_gain() {
+            Ok(back) => {
+                if opt.json {
+                    println!("{{\"set\":{v},\"readback\":{back}}}");
+                } else {
+                    println!("mic gain set to {v} (read back {back})");
+                }
+            }
+            Err(_) => {
+                if opt.json {
+                    println!("{{\"set\":{v}}}");
+                } else {
+                    println!("mic gain written, read-back failed");
+                }
+            }
+        }
+    } else {
+        usage_err("mic-gain subcommand: get | set <0..100>".into())
     }
 }
 

@@ -8,6 +8,8 @@
 //!   --set-dpi=N            write a mouse DPI and read it back
 //!   --set-rgb=RRGGBB       write a static LED color
 //!   --set-sidetone=N       write headset sidetone and read it back
+//!   --set-volume=N         write headset output volume and read it back
+//!   --set-mic-gain=N       write headset microphone gain and read it back
 //!   --set-eq=db,db,...     write headset EQ levels and read them back
 //!   --preview              stream 640x480 webcam preview (~2 s)
 //!   --preview-yuyv         force the YUYV preview path
@@ -51,6 +53,8 @@ async fn main() {
         }
     });
     let set_sidetone = value_of("--set-sidetone=").and_then(|s| s.parse::<i32>().ok());
+    let set_volume = value_of("--set-volume=").and_then(|s| s.parse::<i32>().ok());
+    let set_mic_gain = value_of("--set-mic-gain=").and_then(|s| s.parse::<i32>().ok());
     let set_eq = value_of("--set-eq=");
     let preview = has("--preview");
     let preview_yuyv = has("--preview-yuyv");
@@ -259,7 +263,15 @@ async fn main() {
             continue;
         }
         if d.product_id == headset::PRODUCT_ID {
-            probe_headset(&backend, &d, set_sidetone, set_eq.as_deref()).await;
+            probe_headset(
+                &backend,
+                &d,
+                set_sidetone,
+                set_volume,
+                set_mic_gain,
+                set_eq.as_deref(),
+            )
+            .await;
             continue;
         }
         if mouse::GProMouse::is_mouse_product(d.product_id) {
@@ -600,6 +612,8 @@ async fn probe_headset(
     backend: &HidBackend,
     d: &hid::DeviceInfo,
     set_sidetone: Option<i32>,
+    set_volume: Option<i32>,
+    set_mic_gain: Option<i32>,
     set_eq: Option<&str>,
 ) {
     let headset = match headset::ProxHeadset::open(backend, d).await {
@@ -661,6 +675,48 @@ async fn probe_headset(
             }
         }
         Err(e) => println!("    sidetone: {e}"),
+    }
+
+    match headset.get_volume() {
+        Ok(volume) => {
+            println!("    volume: {volume}/100");
+            if let Some(target) = set_volume {
+                match headset.set_volume(target) {
+                    Ok(()) => match headset.get_volume() {
+                        Ok(after) => {
+                            println!(
+                                "    set volume {target}: read back {after} (restoring {volume})"
+                            );
+                            let _ = headset.set_volume(volume);
+                        }
+                        Err(e) => println!("    set volume: {e}"),
+                    },
+                    Err(e) => println!("    set volume: {e}"),
+                }
+            }
+        }
+        Err(e) => println!("    volume: not reported by this unit ({e})"),
+    }
+
+    match headset.get_mic_gain() {
+        Ok(mic_gain) => {
+            println!("    mic gain: {mic_gain}/100");
+            if let Some(target) = set_mic_gain {
+                match headset.set_mic_gain(target) {
+                    Ok(()) => match headset.get_mic_gain() {
+                        Ok(after) => {
+                            println!(
+                                "    set mic gain {target}: read back {after} (restoring {mic_gain})"
+                            );
+                            let _ = headset.set_mic_gain(mic_gain);
+                        }
+                        Err(e) => println!("    set mic gain: {e}"),
+                    },
+                    Err(e) => println!("    set mic gain: {e}"),
+                }
+            }
+        }
+        Err(e) => println!("    mic gain: not reported by this unit ({e})"),
     }
 
     let freqs: Vec<String> = headset
