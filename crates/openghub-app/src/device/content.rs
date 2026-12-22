@@ -688,6 +688,42 @@ pub(crate) fn headset_content(i: usize, ui: &HeadsetUi, section: usize, p: Paint
     match section {
         0 => {
             let mut c = col().key("acoustics").gap(space::S3);
+            if ui.has_volume {
+                c = c.child(
+                    text("Volume")
+                        .key("volume-title")
+                        .font(heading())
+                        .color(t.text),
+                );
+                c = c.child(
+                    text("Adjust the headset speaker volume.")
+                        .key("volume-desc")
+                        .font(type_::LABEL)
+                        .color(t.text_secondary),
+                );
+                let volume = ui.volume as f32;
+                c = c.child(slider(
+                    p,
+                    "volume",
+                    "Volume",
+                    volume,
+                    0.0,
+                    100.0,
+                    1.0,
+                    format!("{volume:.0}%"),
+                    move |s: &mut State, v| {
+                        let serial = s.cards[i].serial.clone();
+                        let (h, ui) = s.cards[i].headset_mut();
+                        ui.volume = v as i32;
+                        let h = h.clone();
+                        let key = format!("{serial}/volume");
+                        debounce(key, async move {
+                            let _ = h.set_volume(v as i32);
+                            persist(&serial, |st| st.volume = Some(v as i32));
+                        });
+                    },
+                ));
+            }
             c = c.child(text("Sidetone").key("title").font(heading()).color(t.text));
             c = c.child(
                 text("Hear your own microphone in real time — turn it up to check your levels.")
@@ -821,12 +857,55 @@ pub(crate) fn headset_content(i: usize, ui: &HeadsetUi, section: usize, p: Paint
             "DTS Headphone:X 2.0 7.1 surround is licensed hardware DSP; the PRO X Wireless doesn't expose it over HID++, so this page mirrors G HUB's surface without any controls.",
             &["DTS Headphone:X 2.0"],
         ),
-        3 => stub_content(
-            p,
-            "Mic",
-            "Blue VO!CE microphone effects and samples run inside G HUB's licensed DSP. Open G Hub can drive the mic gain sample rate once the audio stack lands; the G HUB spec surface is shown here for reference.",
-            &["Sample Rate", "Mic Gain", "Blue VO!CE"],
-        ),
+        3 => {
+            if ui.has_mic_gain {
+                let mut c = col().key("mic").gap(space::S3);
+                c = c.child(text("Mic Gain").key("title").font(heading()).color(t.text));
+                c = c.child(
+                    text("Adjust the microphone input level.")
+                        .key("desc")
+                        .font(type_::LABEL)
+                        .color(t.text_secondary),
+                );
+                let mic_gain = ui.mic_gain as f32;
+                c = c.child(slider(
+                    p,
+                    "mic-gain",
+                    "Mic Gain",
+                    mic_gain,
+                    0.0,
+                    100.0,
+                    1.0,
+                    format!("{mic_gain:.0}%"),
+                    move |s: &mut State, v| {
+                        let serial = s.cards[i].serial.clone();
+                        let (h, ui) = s.cards[i].headset_mut();
+                        ui.mic_gain = v as i32;
+                        let h = h.clone();
+                        let key = format!("{serial}/mic-gain");
+                        debounce(key, async move {
+                            let _ = h.set_mic_gain(v as i32);
+                            persist(&serial, |st| st.mic_gain = Some(v as i32));
+                        });
+                    },
+                ));
+                c = c.child(
+                    text("Blue VO!CE microphone effects and samples run inside G HUB's licensed DSP and remain out of scope.")
+                        .key("note")
+                        .font(type_::LABEL)
+                        .color(t.text_secondary)
+                        .wrap(),
+                );
+                c
+            } else {
+                stub_content(
+                    p,
+                    "Mic",
+                    "Blue VO!CE microphone effects and samples run inside G HUB's licensed DSP. This unit does not expose a USB Audio microphone gain control.",
+                    &["Sample Rate", "Blue VO!CE"],
+                )
+            }
+        }
         _ => device_settings(p, &ui.firmware),
     }
 }

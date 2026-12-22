@@ -4,11 +4,15 @@
 //! This crate is the Rust port of the `OpenGHub.Core` C# library (itself a
 //! port of the original Go implementation). It mirrors the Go lineage:
 //! `hid` (hidraw backend), `hidpp` (HID++ transport + features), `v4l2`
-//! (Video4Linux2 controls and capture), `devices` (mouse / headset / litra /
-//! webcam drivers) and `config` (persisted last-known state).
+//! (Video4Linux2 controls and capture), `alsa` (USB Audio mixer controls),
+//! `devices` (mouse / headset / litra / webcam drivers) and `config`
+//! (persisted last-known state).
 
 pub mod config;
 pub mod error;
+
+#[cfg(target_os = "linux")]
+pub(crate) mod alsa;
 
 #[cfg(unix)]
 pub mod devices;

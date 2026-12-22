@@ -37,6 +37,141 @@ const EQ_PERSIST_NON_VOLATILE_WRITE: u8 = 0x02;
 const SIDETONE_FUNC_GET: u8 = 0x00;
 const SIDETONE_FUNC_SET: u8 = 0x10;
 
+#[cfg(target_os = "linux")]
+mod audio_controls {
+    use super::*;
+    use crate::alsa::{ControlDevice, IntegerControl};
+
+    // The PRO X's UAC1 feature units are named by the USB audio driver. Other
+    // Logitech headsets use the same convention; try generic names as fallback.
+    const VOLUME_CONTROLS: &[&str] = &[
+        "PCM Playback Volume",
+        "Headphone Playback Volume",
+        "Speaker Playback Volume",
+        "Master Playback Volume",
+    ];
+    const MIC_GAIN_CONTROLS: &[&str] = &[
+        "Mic Capture Volume",
+        "Headset Capture Volume",
+        "Microphone Capture Volume",
+        "Capture Volume",
+    ];
+
+    /// Output volume and microphone gain exposed by the headset's USB Audio
+    /// Class feature units (not HID++).
+    pub(super) struct AudioControls {
+        device: ControlDevice,
+        volume: Option<IntegerControl>,
+        mic_gain: Option<IntegerControl>,
+    }
+
+    impl AudioControls {
+        pub(super) fn open() -> Option<Self> {
+            let device = ControlDevice::open_for_usb(VENDOR_ID, PRODUCT_ID)?;
+            let volume = device.find_integer_control(VOLUME_CONTROLS).ok().flatten();
+            let mic_gain = device
+                .find_integer_control(MIC_GAIN_CONTROLS)
+                .ok()
+                .flatten();
+            if volume.is_none() && mic_gain.is_none() {
+                return None;
+            }
+            Some(Self {
+                device,
+                volume,
+                mic_gain,
+            })
+        }
+
+        pub(super) fn has_volume(&self) -> bool {
+            self.volume.is_some()
+        }
+
+        pub(super) fn has_mic_gain(&self) -> bool {
+            self.mic_gain.is_some()
+        }
+
+        pub(super) fn get_volume(&self) -> Result<i32, Error> {
+            let control = self
+                .volume
+                .as_ref()
+                .ok_or_else(|| Error::invalid_operation("prox: device has no volume control"))?;
+            Ok(control.percent(self.device.read(control)?))
+        }
+
+        pub(super) fn set_volume(&self, percent: i32) -> Result<(), Error> {
+            let control = self
+                .volume
+                .as_ref()
+                .ok_or_else(|| Error::invalid_operation("prox: device has no volume control"))?;
+            self.device.write(control, control.raw_for_percent(percent))
+        }
+
+        pub(super) fn get_mic_gain(&self) -> Result<i32, Error> {
+            let control = self
+                .mic_gain
+                .as_ref()
+                .ok_or_else(|| Error::invalid_operation("prox: device has no mic gain control"))?;
+            Ok(control.percent(self.device.read(control)?))
+        }
+
+        pub(super) fn set_mic_gain(&self, percent: i32) -> Result<(), Error> {
+            let control = self
+                .mic_gain
+                .as_ref()
+                .ok_or_else(|| Error::invalid_operation("prox: device has no mic gain control"))?;
+            self.device.write(control, control.raw_for_percent(percent))
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+mod audio_controls {
+    use super::*;
+
+    pub(super) struct AudioControls;
+
+    impl AudioControls {
+        pub(super) fn open() -> Option<Self> {
+            None
+        }
+
+        pub(super) fn has_volume(&self) -> bool {
+            false
+        }
+
+        pub(super) fn has_mic_gain(&self) -> bool {
+            false
+        }
+
+        pub(super) fn get_volume(&self) -> Result<i32, Error> {
+            Err(Error::invalid_operation(
+                "prox: device has no volume control",
+            ))
+        }
+
+        pub(super) fn set_volume(&self, _percent: i32) -> Result<(), Error> {
+            Err(Error::invalid_operation(
+                "prox: device has no volume control",
+            ))
+        }
+
+        pub(super) fn get_mic_gain(&self) -> Result<i32, Error> {
+            Err(Error::invalid_operation(
+                "prox: device has no mic gain control",
+            ))
+        }
+
+        pub(super) fn set_mic_gain(&self, _percent: i32) -> Result<(), Error> {
+            Err(Error::invalid_operation(
+                "prox: device has no mic gain control",
+            ))
+        }
+    }
+}
+
+use audio_controls::AudioControls;
+
 /// A PRO X Wireless headset.
 pub struct ProxHeadset {
     conn: HidppConn,
@@ -49,6 +184,7 @@ pub struct ProxHeadset {
     eq_min_db: i32,
     eq_max_db: i32,
     firmware: Vec<firmware::FirmwareInfo>,
+    audio: Option<AudioControls>,
 }
 
 impl ProxHeadset {
@@ -123,6 +259,48 @@ impl ProxHeadset {
             )
             .await?;
         Ok(())
+    }
+
+    /// Whether the headset exposes a USB Audio output volume control.
+    pub fn has_volume(&self) -> bool {
+        self.audio.as_ref().is_some_and(AudioControls::has_volume)
+    }
+
+    /// Reads the output volume as a percentage.
+    pub fn get_volume(&self) -> Result<i32, Error> {
+        self.audio
+            .as_ref()
+            .ok_or_else(|| Error::invalid_operation("prox: device has no volume control"))?
+            .get_volume()
+    }
+
+    /// Sets the output volume, clamped to 0..100 percent.
+    pub fn set_volume(&self, percent: i32) -> Result<(), Error> {
+        self.audio
+            .as_ref()
+            .ok_or_else(|| Error::invalid_operation("prox: device has no volume control"))?
+            .set_volume(percent.clamp(0, 100))
+    }
+
+    /// Whether the headset exposes a USB Audio microphone gain control.
+    pub fn has_mic_gain(&self) -> bool {
+        self.audio.as_ref().is_some_and(AudioControls::has_mic_gain)
+    }
+
+    /// Reads the microphone gain as a percentage.
+    pub fn get_mic_gain(&self) -> Result<i32, Error> {
+        self.audio
+            .as_ref()
+            .ok_or_else(|| Error::invalid_operation("prox: device has no mic gain control"))?
+            .get_mic_gain()
+    }
+
+    /// Sets the microphone gain, clamped to 0..100 percent.
+    pub fn set_mic_gain(&self, percent: i32) -> Result<(), Error> {
+        self.audio
+            .as_ref()
+            .ok_or_else(|| Error::invalid_operation("prox: device has no mic gain control"))?
+            .set_mic_gain(percent.clamp(0, 100))
     }
 
     /// Whether the device exposes the equalizer feature.
@@ -270,6 +448,10 @@ async fn probe(conn: HidppConn) -> Result<ProxHeadset, Error> {
         .await
         .unwrap_or_default();
 
+    // Output volume and mic gain live on the headset's USB Audio interface,
+    // not in HID++ (the PRO X exposes no HID++ volume/gain features).
+    let audio = AudioControls::open();
+
     Ok(ProxHeadset {
         conn,
         battery_feature_index,
@@ -281,6 +463,7 @@ async fn probe(conn: HidppConn) -> Result<ProxHeadset, Error> {
         eq_min_db,
         eq_max_db,
         firmware,
+        audio,
     })
 }
 

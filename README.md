@@ -4,10 +4,10 @@ A native GUI for controlling Logitech devices — the Logitech G HUB
 equivalent, built for Linux first. Implemented in Rust, with a native
 GPU-rendered UI built on [Rune](https://github.com/anomalyco/rune).
 
-On Linux, Open G Hub talks to hardware directly over the `hidraw` interface
-and to webcams through V4L2 — no `libhidapi`, no `libv4l`, no cgo — so
-installation needs nothing beyond the published binary (plus a Vulkan
-driver to render).
+On Linux, Open G Hub talks to hardware directly over the `hidraw` interface,
+the ALSA control API (headset volume and mic gain), and V4L2 for webcams —
+no `libhidapi`, no `libasound`, no `libv4l`, no cgo — so installation needs
+nothing beyond the published binary (plus a Vulkan driver to render).
 
 ## Status
 
@@ -24,7 +24,9 @@ driver to render).
   references and the G Pro Wireless's own hardware, not yet verified
   against physical Superlight units; the Cycle/Breathing effect writes are
   likewise unverified against powered hardware.
-- **PRO X Wireless Gaming Headset** — battery, sidetone, a full per-band
+- **PRO X Wireless Gaming Headset** — output volume and microphone gain
+  (controlled through the headset's USB Audio hardware mixer, hidden on units
+  that don't expose those controls), battery, sidetone, a full per-band
   equalizer (band count/frequencies/dB range read from the device), and a
   hardware mic noise-reduction toggle on units whose firmware supports it.
 - **Firmware readout** — mouse and headset firmware entities (layer, name,
@@ -78,7 +80,7 @@ intentionally out of scope.
 | **Headset** | | | |
 | Sidetone, EQ, EQ presets | ✅ | ✅ | 10-band, derived Custom state (#9) |
 | Mic noise reduction | ✅ | ✅ | Hides on firmware without `0x8310` NR |
-| Volume / mic gain | ✅ | 🔜 | #11 |
+| Volume / mic gain | ✅ | ✅ | USB Audio hardware mixer controls; hidden when the unit doesn't expose them |
 | DTS surround / Blue VO!CE | ✅ | ❌ | Licensed DSP — out of scope |
 | **Camera / lights** | | | |
 | Webcam preview + V4L2 controls | n/a | ✅ | ~15 fps MJPEG/YUYV; resolution/framerate selector 🔜 #12 |

@@ -57,6 +57,9 @@ pub struct DeviceState {
     #[serde(rename = "macros")]
     pub macros: Option<Vec<MacroRecord>>,
     pub sidetone: i32,
+    pub volume: Option<i32>,
+    #[serde(rename = "mic_gain")]
+    pub mic_gain: Option<i32>,
     #[serde(rename = "equalizer_levels")]
     pub equalizer_levels: Option<Vec<i32>>,
 }
